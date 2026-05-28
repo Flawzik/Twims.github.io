@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Статистика - Вариант 3</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: #343a40;
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            margin-top: 25px;
+            margin-bottom: 10px;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 5px;
+            color: #495057;
+        }
+
+        .input-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+
+        .input-table th, .input-table td {
+            border: 1px solid #dee2e6;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .input-table th {
+            background-color: #e9ecef;
+        }
+
+        .input-table input[type="number"] {
+            width: 60px;
+            padding: 5px;
+            text-align: center;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+        }
+
+        .results-box {
+            background-color: #e9ecef;
+            padding: 15px;
+            border-radius: 8px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 15px 0;
+        }
+
+        .result-item {
+            font-size: 16px;
+        }
+
+        .result-item span {
+            font-weight: bold;
+            color: #007bff;
+        }
+
+        .btn-calculate {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 25px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: block;
+            margin: 20px auto;
+        }
+
+        .btn-calculate:hover {
+            background-color: #0056b3;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 350px;
+            width: 100%;
+            margin-bottom: 30px;
+        }
+        
+        .charts-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 15px;
+            }
+            .charts-wrapper {
+                display: flex;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Решение задачи (Вариант 3)</h1>
+
+        <h3 class="section-title">Исходные данные (Интервалы и Частоты)</h3>
+        <table class="input-table" id="dataTable">
+            <thead>
+                <tr>
+                    <th>Интервал i</th>
+                    <th>(x_i, x_{i+1}]</th>
+                    <th>Середина интервала (x_i^*)</th>
+                    <th>Частота (n_i)</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <!-- Данные будут внесены JS -->
+            </tbody>
+        </table>
+
+        <h3 class="section-title">Результаты расчетов</h3>
+        <div class="results-box" id="resultsBox">
+            <div class="result-item">Объем выборки (N): <span id="totalN">0</span></div>
+            <div class="result-item">Среднее арифметическое (x&#772;): <span id="meanVal">0</span></div>
+        </div>
+
+        <button class="btn-calculate" onclick="calculateAndPlot()">Рассчитать и построить графики</button>
+
+        <div class="charts-wrapper">
+            <div>
+                <h4 style="text-align: center;">Гистограмма частот</h4>
+                <div class="chart-container">
+                    <canvas id="histChart"></canvas>
+                </div>
+            </div>
+            <div>
+                <h4 style="text-align: center;">Полигон частот</h4>
+                <div class="chart-container">
+                    <canvas id="polyChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Данные для Варианта 3
+        const intervals = ["(-6) - (-2)", "(-2) - 2", "2 - 6", "6 - 10", "10 - 14"];
+        const midpoints = [-4, 0, 4, 8, 12];
+        // Начальные частоты
+        let frequencies = [3, 8, 11, 9, 4];
+
+        let histChartInstance = null;
+        let polyChartInstance = null;
+
+        // Инициализация таблицы
+        function initTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            for(let i = 0; i < intervals.length; i++) {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${i + 1}</td>
+                    <td>${intervals[i]}</td>
+                    <td>${midpoints[i]}</td>
+                    <td><input type="number" id="freq_${i}" value="${frequencies[i]}" min="0"></td>
+                `;
+                tbody.appendChild(row);
+            }
+            // Первый запуск расчетов
+            calculateAndPlot();
+        }
+
+        // Получение данных из таблицы
+        function getDataFromInputs() {
+            const newFreqs = [];
+            for(let i = 0; i < intervals.length; i++) {
+                const val = parseFloat(document.getElementById(`freq_${i}`).value);
+                newFreqs.push(isNaN(val) ? 0 : val);
+            }
+            return newFreqs;
+        }
+
+        // Расчет метрик
+        function calculateMetrics(freqs) {
+            const N = freqs.reduce((a, b) => a + b, 0);
+            
+            // Расчет среднего
+            let sumM = 0;
+            for(let i = 0; i < freqs.length; i++) {
+                sumM += freqs[i] * midpoints[i];
+            }
+            const mean = N > 0 ? (sumM / N) : 0;
+
+            return { N, mean };
+        }
+
+        // Построение графиков
+        function createCharts(labels, data, N, mean) {
+            // Гистограмма
+            const ctxHist = document.getElementById('histChart').getContext('2d');
+            if (histChartInstance) histChartInstance.destroy();
+            
+            histChartInstance = new Chart(ctxHist, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Частота (n_i)',
+                        data: data,
+                        backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 1,
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Частота' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Интервалы' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+
+            // Полигон частот (Line Chart)
+            const ctxPoly = document.getElementById('polyChart').getContext('2d');
+            if (polyChartInstance) polyChartInstance.destroy();
+
+            polyChartInstance = new Chart(ctxPoly, {
+                type: 'line',
+                data: {
+                    labels: labels, // Используем интервалы для визуализации
+                    datasets: [{
+                        label: 'Полигон частот',
+                        data: data,
+                        backgroundColor: 'rgba(255, 99, 132, 0.2)',
+                        borderColor: 'rgba(255, 99, 132, 1)',
+                        borderWidth: 2,
+                        tension: 0.1,
+                        pointBackgroundColor: 'rgba(255, 99, 132, 1)',
+                        pointRadius: 5,
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Частота' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Середины интервалов' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        // Основная функция
+        function calculateAndPlot() {
+            const freqs = getDataFromInputs();
+            const { N, mean } = calculateMetrics(freqs);
+
+            // Обновить текстовые метрики
+            document.getElementById('totalN').textContent = N;
+            document.getElementById('meanVal').textContent = mean.toFixed(4);
+
+            // Построить графики
+            if (N > 0) {
+                createCharts(intervals, freqs, N, mean);
+            } else {
+                // Если все нули, очистить графики или показать сообщение
+                if (histChartInstance) histChartInstance.destroy();
+                if (polyChartInstance) polyChartInstance.destroy();
+                histChartInstance = null;
+                polyChartInstance = null;
+            }
+        }
+
+        // Запустить инициализацию при загрузке
+        window.onload = initTable;
+    </script>
+</body>
+</html>
